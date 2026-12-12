@@ -7,6 +7,9 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
@@ -19,8 +22,7 @@ jobs:
       - name: Set up .NET Core
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '9.x'
-          include-prerelease: true
+          dotnet-version: '10.x'
 
       - name: Restore
         run: dotnet restore Tests/healthspan-api.tests/healthspan-api.tests.csproj
@@ -55,10 +57,11 @@ jobs:
           path: ./publish
 
       - name: Apply EF migrations
+        if: github.event_name != 'pull_request'
         env:
           DbConnectionString: ${{ secrets.DBCONNECTIONSTRING }}
         run: |
-          dotnet tool install --global dotnet-ef --version 9.0.11
+          dotnet tool install --global dotnet-ef --version 10.0.16
           dotnet-ef database update --project healthspan-api.csproj --configuration Release --no-build
 
   deploy:
