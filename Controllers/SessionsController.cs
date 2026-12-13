@@ -207,7 +207,13 @@ public class SessionsController(
             Reps = exercise.Reps ?? 0,
             LoadKg = exercise.LoadKg ?? 0,
             RestSeconds = exercise.RestSeconds ?? 0,
-            Tip = exercise.Notes,
+            // Coach tip: per-exercise Notes, falling back to the exercise type
+            // description (FE3 t_490bc738 scope: "tip coach = Notes (fallback
+            // Description, truncado 2 líneas)"). Whitespace-only Notes also falls
+            // back so the sheet never shows an empty tip block.
+            Tip = string.IsNullOrWhiteSpace(exercise.Notes)
+                ? exercise.ExerciseType?.Description
+                : exercise.Notes,
             Muscles = new GuidedSessionSlotMusclesResource
             {
                 Primary = assignments
