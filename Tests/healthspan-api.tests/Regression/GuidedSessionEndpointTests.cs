@@ -259,6 +259,29 @@ public class GuidedSessionEndpointTests : ApiTestBase
         (await Client.SendAsync(stale)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
+    /// <summary>
+    /// FE3 (t_490bc738) tip contract: slot tip = per-exercise Notes, falling
+    /// back to the exercise type Description when Notes is null/whitespace.
+    /// The seeded routine has no Notes, so Bench Press must report the
+    /// seeded type description.
+    /// </summary>
+    [Fact]
+    public async Task FromPlan_SlotTip_FallsBack_To_ExerciseTypeDescription()
+    {
+        await ClearTodaySessionsAsync();
+        var (routineId, _) = await CreateRoutineAsync($"GT {Guid.NewGuid():N}", 2);
+        var created = await PostFromPlanAsync(routineId);
+        var sessionId = created.GetProperty("sessionId").GetGuid();
+
+        var body = JsonDocument.Parse(
+            await (await Client.GetAsync($"/sessions/{sessionId}"))
+                .Content.ReadAsStringAsync()).RootElement;
+
+        var slot = body.GetProperty("slots")[0];
+        slot.GetProperty("name").GetString().Should().Be("Bench Press");
+        slot.GetProperty("tip").GetString().Should().Be("Barbell bench press");
+    }
+
     [Fact]
     public async Task GetSession_Owner_OK_But_Coach_Gets_403_wrong_role()
     {
