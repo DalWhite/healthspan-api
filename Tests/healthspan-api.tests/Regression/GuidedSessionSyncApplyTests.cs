@@ -251,6 +251,45 @@ public class GuidedSessionSyncApplyTests : ApiTestBase
         afterUndo.Applied.Should().Be(1);
     }
 
+    /// <summary>
+    /// FINDING-1 (kanban t_bed9c032): GET /workouts/{id} reads through
+    /// WorkoutHistoryQuery, which calls IgnoreQueryFilters() to authorize
+    /// cross-user explicitly — that also disables the Exercise !IsDeleted
+    /// global filter on the included navigation, so the history used to keep
+    /// returning the soft-deleted row after undo_set. The filtered include in
+    /// the repository must keep it hidden.
+    /// </summary>
+    [Fact]
+    public async Task UndoSet_Hides_SoftDeleted_Set_From_Workout_History()
+    {
+        await ClearTodaySessionsAsync();
+        var sessionId = await CreateSessionFromPlanAsync();
+        var slotId = GetSessionSlotId(sessionId, index: 0); // Sets = 2
+
+        var firstClientId = Guid.NewGuid();
+        var secondClientId = Guid.NewGuid();
+        var first = await PostSyncAsync(
+            Tap("complete_set", Guid.NewGuid(), CompleteSetPayload(sessionId, slotId, 8, 60), firstClientId));
+        var second = await PostSyncAsync(
+            Tap("complete_set", Guid.NewGuid(), CompleteSetPayload(sessionId, slotId, 10, 62), secondClientId));
+        first.Applied.Should().Be(1);
+        second.Applied.Should().Be(1);
+        var keptSetId = first.IdMap.Single(m => m.ClientId == firstClientId).ServerId;
+        var undoneSetId = second.IdMap.Single(m => m.ClientId == secondClientId).ServerId;
+
+        var undo = await PostSyncAsync(Tap("undo_set", Guid.NewGuid(), UndoSetPayload(sessionId, slotId)));
+        undo.Applied.Should().Be(1);
+        undo.Failed.Should().BeEmpty();
+
+        var response = await Client.GetAsync($"/workouts/{sessionId}");
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var workout = await response.Content.ReadFromJsonAsync<GetWorkoutResource>();
+        workout.Should().NotBeNull();
+        workout!.ExerciseCount.Should().Be(1);
+        workout.Exercises.Should().ContainSingle(e => e.Id == keptSetId);
+        workout.Exercises.Should().NotContain(e => e.Id == undoneSetId);
+    }
+
     [Fact]
     public async Task Unknown_Slot_Returns_Slot_Not_In_Plan()
     {
