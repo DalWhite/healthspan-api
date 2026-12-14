@@ -172,7 +172,17 @@ public class GuidedSessionEndpointTests : ApiTestBase
 
         // A completed "Push" workout earlier this week satisfies the weekly
         // quota, so nothing is planned for today.
-        var weekStart = Today.AddDays(-(((int)Today.DayOfWeek + 6) % 7));
+        //
+        // Day-of-week dependency: the quota workout must be dated strictly
+        // BEFORE today, otherwise the completed-today 409 precedence wins
+        // (spec: "a completed session for today is a hard 409, even when the
+        // routine is unknown or today's plan has since emptied out (weekly
+        // quota met)"). On Monday the week starts today, so no earlier day
+        // exists and the 400 path is unreachable — the completed-today
+        // precedence is asserted instead.
+        var isMonday = Today.DayOfWeek == DayOfWeek.Monday;
+        var quotaDay = isMonday ? Today : Today.AddDays(-1);
+
         using (var scope = Factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<MainDbContext>();
@@ -181,9 +191,9 @@ public class GuidedSessionEndpointTests : ApiTestBase
                 Id = Guid.NewGuid(),
                 UserId = TestDataSeeder.TestUserId,
                 Type = "Push",
-                Date = weekStart.ToDateTime(TimeOnly.MinValue),
-                CompletedAt = weekStart.ToDateTime(TimeOnly.MinValue.AddHours(1)),
-                DailySessionKey = DailyKey(TestDataSeeder.TestUserId, weekStart),
+                Date = quotaDay.ToDateTime(TimeOnly.MinValue),
+                CompletedAt = quotaDay.ToDateTime(TimeOnly.MinValue.AddHours(1)),
+                DailySessionKey = DailyKey(TestDataSeeder.TestUserId, quotaDay),
             });
             await db.SaveChangesAsync();
         }
@@ -195,8 +205,19 @@ public class GuidedSessionEndpointTests : ApiTestBase
             clientSessionId = Guid.NewGuid(),
         });
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await ReadProblemCodeAsync(response)).Should().Be("plan_empty");
+        if (isMonday)
+        {
+            // Week starts today: the seeded completion IS today's session,
+            // so the 409 session_completed precedence wins over the quota
+            // path (which would otherwise yield 400 plan_empty).
+            response.StatusCode.Should().Be(HttpStatusCode.Conflict);
+            (await ReadProblemCodeAsync(response)).Should().Be("session_completed");
+        }
+        else
+        {
+            response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await ReadProblemCodeAsync(response)).Should().Be("plan_empty");
+        }
     }
 
     [Fact]
