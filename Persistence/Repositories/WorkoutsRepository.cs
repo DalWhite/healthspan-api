@@ -878,14 +878,18 @@ public class WorkoutsRepository
         string userId,
         bool asNoTracking = true)
     {
+        // IgnoreQueryFilters() is required for explicit cross-user authorization,
+        // but it also disables the Exercise !IsDeleted global filter on the
+        // included navigation — filter the include so soft-deleted (undo_set)
+        // rows stay out of the history (FINDING-1, kanban t_bed9c032).
         var query = _context.Workouts
             .IgnoreQueryFilters()
             .Where(workout => workout.UserId == userId)
-            .Include(workout => workout.Exercises)
+            .Include(workout => workout.Exercises.Where(exercise => !exercise.IsDeleted))
                 .ThenInclude(exercise => exercise.Type)
                     .ThenInclude(type => type.MuscleAssignments)
                         .ThenInclude(assignment => assignment.Muscle)
-            .Include(workout => workout.Exercises)
+            .Include(workout => workout.Exercises.Where(exercise => !exercise.IsDeleted))
                 .ThenInclude(exercise => exercise.Adaptations)
                 .ThenInclude(adaptation => adaptation.Adaptation)
             .Include(workout => workout.Blocks);

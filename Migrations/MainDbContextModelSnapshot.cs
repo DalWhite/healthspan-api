@@ -346,6 +346,9 @@ namespace healthspan_api.Migrations
                     b.Property<int?>("Intensity")
                         .HasColumnType("int");
 
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<string>("LoadType")
                         .HasColumnType("longtext");
 
@@ -1367,6 +1370,9 @@ namespace healthspan_api.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.Property<string>("Goal")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("GuidedSnapshotJson")
                         .HasColumnType("longtext");
 
                     b.Property<string>("Modality")
