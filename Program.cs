@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 using Scalar.AspNetCore;
 using Services;
-using Pomelo.EntityFrameworkCore.MySql.Infrastructure;
+using Microting.EntityFrameworkCore.MySql.Infrastructure;
 using System.Text.Json;
 
 
@@ -181,7 +181,7 @@ builder.Services.AddHttpClient<OpenRouterMarkerNormalizationProvider>((servicePr
     client.BaseAddress = new Uri(settings.BaseUrl);
     client.Timeout = TimeSpan.FromSeconds(Math.Max(30, settings.TimeoutSeconds));
 });
-builder.Services.AddMediatR(typeof(Program).Assembly);
+builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(Program).Assembly));
 
 // Comment out OpenAPI/Scalar
 // builder.Services.AddOpenApi();
@@ -376,7 +376,6 @@ app.MapPost("/Logout", async (
     await signInManager.SignOutAsync();
     return Results.Ok();
 })
-.WithOpenApi()
 .RequireCors(CorsPolicyName)
 .RequireAuthorization();
 
